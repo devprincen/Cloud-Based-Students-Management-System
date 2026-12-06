@@ -1,12 +1,14 @@
 // src/components/layout/Sidebar.jsx
-// Fixed left sidebar — all modules will be listed here.
-// Currently, only "Students" is live (your module).
-// The other team members' modules are displayed grayed out with a "Soon" tag.
-// As each team member finishes their work, create their route
-// and set `soon: false`; their module will then become clickable.
+// Fixed left sidebar — all modules are listed here.
+// Students (Prince) and Attendance / Marks / Courses (Yauvan) are live.
+// Other modules are shown grayed out with a "Soon" tag until their team member finishes.
+// Menu items are filtered by the logged-in user's role (the rules live in utils/roles.js).
+// Lines marked "// NEW" or "// CHANGED" are the parts added to Prince's original file.
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react"; // CHANGED: added useMemo
 import { useLocation, useNavigate } from "react-router-dom";
+import useAuth from "../../hooks/useAuth"; // NEW
+import { ACCESS, ROLE_LABELS } from "../../utils/roles"; // NEW
 
 const GradIcon = (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
@@ -47,6 +49,21 @@ const BookIcon = (
 
 );
 
+// NEW: icon for the Courses menu item (stacked layers)
+const CoursesIcon = (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 3l9 5-9 5-9-5 9-5z" />
+        <path strokeLinecap="round" strokeLinejoin="round" d="M3 13l9 5 9-5" />
+    </svg>
+);
+
+// NEW: icon for the Log out button
+const LogoutIcon = (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M15 17l5-5-5-5M20 12H9M12 21H6a2 2 0 01-2-2V5a2 2 0 012-2h6" />
+    </svg>
+);
+
 const CashIcon = (
     <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
         <rect x="2" y="6" width="20" height="12" rx="2" />
@@ -81,6 +98,7 @@ const ChevronDownIcon = (
     </svg>
 )
 
+// "roles" on an item or child = who can see it. No "roles" means everyone can see it.
 const NAV_SECTIONS = [
     {
         label: 'Overview',
@@ -91,14 +109,29 @@ const NAV_SECTIONS = [
         items: [
             {
                 label: 'Students', icon: UsersIcon, path: '/students', soon: false,
+                roles: ACCESS.viewStudents, // NEW: admin + faculty
                 children: [
                     { label: 'All Student', path: '/students', match: (p) => p.startsWith('/students') && p !== '/students/add', },
-                    { label: 'Add Student', path: '/students/add', match: (p) => p === '/students/add', },
+                    { label: 'Add Student', path: '/students/add', match: (p) => p === '/students/add', roles: ACCESS.manageStudents, }, // CHANGED: admin only
                 ],
             },
-            { label: 'Attendance', icon: CalendarIcon, path: '/attendance', soon: true },
-            { label: 'Marks', icon: BookIcon, path: '/marks', soon: true },
-
+            {
+                label: 'Attendance', icon: CalendarIcon, path: '/attendance', soon: false, // CHANGED: was soon: true
+                roles: ACCESS.viewAttendance, // NEW
+                children: [ // NEW
+                    { label: 'Mark Attendance', path: '/attendance', match: (p) => p === '/attendance', roles: ACCESS.markAttendance },
+                    { label: 'Attendance Report', path: '/attendance/report', match: (p) => p === '/attendance/report', roles: ACCESS.viewAttendance },
+                ],
+            },
+            {
+                label: 'Marks', icon: BookIcon, path: '/marks', soon: false, // CHANGED: was soon: true
+                roles: ACCESS.viewMarks, // NEW
+                children: [ // NEW
+                    { label: 'Results', path: '/marks', match: (p) => p === '/marks', roles: ACCESS.viewMarks },
+                    { label: 'Enter Marks', path: '/marks/add', match: (p) => p === '/marks/add', roles: ACCESS.enterMarks },
+                ],
+            },
+            { label: 'Courses', icon: CoursesIcon, path: '/classes', soon: false, roles: ACCESS.viewCourses }, // NEW
         ],
     },
     {
@@ -111,22 +144,62 @@ const NAV_SECTIONS = [
     },
 ];
 
+// NEW: true if this role may see the item/child (no "roles" list = visible to all)
+const canSee = (entry, role) => !entry.roles || entry.roles.includes(role);
+
+// NEW: menu after removing everything the given role cannot open
+const getVisibleSections = (role) =>
+    NAV_SECTIONS
+        .map((section) => ({
+            ...section,
+            items: section.items
+                .filter((item) => item.soon || canSee(item, role))
+                .map((item) => {
+                    if (!item.children) return item;
+                    const children = item.children.filter((child) => canSee(child, role));
+                    // "target" = first page this role can open (used when the sidebar is collapsed)
+                    return { ...item, children, target: children[0] ? children[0].path : item.path };
+                })
+                .filter((item) => !item.children || item.children.length > 0),
+        }))
+        .filter((section) => section.items.length > 0);
+
+// NEW: which dropdown groups should be open for the current URL (works for every group, not only Students)
+const groupsOpenFor = (pathname) => {
+    const open = {};
+    NAV_SECTIONS.forEach((section) =>
+        section.items.forEach((item) => {
+            if (item.children && item.path !== '/' && pathname.startsWith(item.path)) {
+                open[item.label] = true;
+            }
+        })
+    );
+    return open;
+};
+
 function Sidebar({ collapsed, onToggle }) {
     const location = useLocation();
     const navigate = useNavigate();
+    const { user, role, logout } = useAuth(); // NEW
 
-    const [openGroups, setopenGroups] = useState({
-        Students: location.pathname.startsWith('/students'),
-    });
+    const sections = useMemo(() => getVisibleSections(role), [role]); // NEW
+
+    const [openGroups, setopenGroups] = useState(() => groupsOpenFor(location.pathname)); // CHANGED: was only Students
 
     useEffect(() => {
-        if (location.pathname.startsWith('/students')) {
-            setopenGroups((prev) => ({ ...prev, Students: true }));
-        }
+        setopenGroups((prev) => ({ ...prev, ...groupsOpenFor(location.pathname) })); // CHANGED: was only Students
     }, [location.pathname]);
 
     const toggleGroup = (label) =>
         setopenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
+
+    // NEW: go to login first so no "redirect back" page is remembered, then clear the session
+    const handleLogout = () => {
+        navigate('/login', { replace: true });
+        logout();
+    };
+
+    const initial = (user?.name || user?.email || 'U').trim().charAt(0).toUpperCase(); // NEW
 
     return (
         <aside className={`fixed inset-y-0 left-0 bg-slate-900 text-slate-300 flex flex-col z-20 transition-all duration-200
@@ -158,7 +231,7 @@ function Sidebar({ collapsed, onToggle }) {
 
             {/* Nav -With the scroll-hide class, scrolling will work, but the bar won't be visible. */}
             <nav className="flex-1 overflow-y-auto scrollbar-hide px-3 py-6 space-y-7">
-                {NAV_SECTIONS.map((section) => (
+                {sections.map((section) => ( // CHANGED: was NAV_SECTIONS.map
                     <div key={section.label}>
                         {!collapsed && (
                             <div className="px-2 mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -177,7 +250,7 @@ function Sidebar({ collapsed, onToggle }) {
                                     if (hasChildren && !collapsed) {
                                         toggleGroup(item.label);
                                     } else {
-                                        navigate(item.path)
+                                        navigate(item.target || item.path) // CHANGED: target = first page this role can open
                                     }
                                 };
 
@@ -191,12 +264,12 @@ function Sidebar({ collapsed, onToggle }) {
                                         onClick={handleClick}
                                         className={`w-full flex items-center rounded-lg text-sm font-medium transition
                                         ${collapsed ? 'justify-center px-0 py-2.5' : 'gap-3 px-3 py-2.5'}
-                                        ${groupActive && hasChildren
+                                        ${groupActive && !item.soon
                                                 ? 'bg-blue-600 text-white shadow-sm shadow-blue-900/40'
                                                 : item.soon
                                                     ? 'text-slate-500 cursor-not-allowed'
                                                     : 'text-slate-300 hover:bg-white/5 hover:text-white'
-                                            }`}
+                                            }`} // CHANGED: every live item highlights, not only groups with children
                                     >
                                         <span className={groupActive? 'text-white' : 'text-slate-400'}>{item.icon}</span>
                                         {!collapsed && (
@@ -248,19 +321,31 @@ function Sidebar({ collapsed, onToggle }) {
                 ))}
             </nav>
 
-            {/* footer */}
-            <div className="px-3 py-4 border-t border-white/10">
-                <div className={`flex items-center py-2 rounded-lg ${collapsed ? 'justify-center' : 'gap-3 px-2'}`}>
+            {/* footer: CHANGED - shows the logged-in user (opens settings) and a log out button */}
+            <div className="px-3 py-4 border-t border-white/10 space-y-1">
+                <button
+                    onClick={() => navigate('/settings')}
+                    title="Account settings"
+                    className={`w-full flex items-center py-2 rounded-lg hover:bg-white/5 transition ${collapsed ? 'justify-center' : 'gap-3 px-2'}`}
+                >
                     <div className="w-9 h-9 rounded-full bg-slate-700 flex items-center justify-center text-xs font-bold text-white shrink-0">
-                        SM
+                        {initial}
                     </div>
                     {!collapsed && (
-                        <div className="min-w-0">
-                            <div className="text-sm font-medium text-white truncate">Student Module</div>
-                            <div className="text-[11px] text-slate-500 truncate">v1.0</div>
+                        <div className="min-w-0 text-left">
+                            <div className="text-sm font-medium text-white truncate">{user?.name || user?.email || 'User'}</div>
+                            <div className="text-[11px] text-slate-500 truncate">{ROLE_LABELS[role] || ''}</div>
                         </div>
                     )}
-                </div>
+                </button>
+                <button
+                    onClick={handleLogout}
+                    title="Log out"
+                    className={`w-full flex items-center rounded-lg text-sm font-medium text-slate-300 hover:bg-white/5 hover:text-white transition ${collapsed ? 'justify-center py-2.5' : 'gap-3 px-3 py-2.5'}`}
+                >
+                    <span className="text-slate-400">{LogoutIcon}</span>
+                    {!collapsed && <span>Log out</span>}
+                </button>
             </div>
         </aside>
     );

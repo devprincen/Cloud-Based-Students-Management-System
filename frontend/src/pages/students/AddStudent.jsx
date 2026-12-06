@@ -27,13 +27,14 @@ function AddStudent() {
     const goBack = () => navigate('/students');
 
     const handleAdd = async (formData) => {
-        await addStudent(formData);
+        const result = await addStudent(formData);
         goBack(); // Go back to the list after saving
+        return result;
     };
 
     return (
         <Layout>
-            <Breadcrumb 
+            <Breadcrumb
                 trail={[
                     { label: 'Dashboard', onClick: () => navigate('/')},
                     { label: 'Students', onClick: goBack },
@@ -41,7 +42,7 @@ function AddStudent() {
                 current="Add Student"
                 onHome={() => navigate('/')}
                 action={
-                    <button 
+                    <button
                     onClick={goBack}
                     className="flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition">
                         {BackArrow}

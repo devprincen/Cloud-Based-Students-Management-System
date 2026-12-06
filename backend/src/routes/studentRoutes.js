@@ -11,24 +11,31 @@ const {
     getStudentById,
     updateStudent,
     deactivateStudent,
+    getMyProfile,
 
 } = require('../controllers/studentController');
 
 const validateStudent = require('../middleware/validateStudent');
+// Import authorize and authorizeStudentAccess along with verifyToken.
+const { verifyToken, authorize, authorizeStudentAccess } = require('../middleware/authMiddleware');
 
-//POST  /api/students
-router.post('/', validateStudent, addStudent);
+// NEW: GET /api/students/my-profile — Students and parents can only view their own linked record.
+// This route must be placed BEFORE '/:id', otherwise "my-profile" may be treated as an ID.
+router.get('/my-profile', verifyToken, authorize('student', 'parent'), getMyProfile);
 
-//GET  /api/students
-router.get('/', getAllStudents);
+// POST /api/students — Only admins can register new students.
+router.post('/', verifyToken, authorize('admin'), validateStudent, addStudent);
 
-//GET  /api/students/:id
-router.get('/:id', getStudentById);
+//GET  /api/students - Only admins and teachers can view the student list.
+router.get('/', verifyToken, authorize('admin', 'teacher'), getAllStudents);
 
-//PUT  /api/students/:id
-router.put('/:id', validateStudent, updateStudent);
+//GET  /api/students/:id — Admins and teachers can access any student; students and parents can only access their own linked record.
+router.get('/:id', verifyToken, authorizeStudentAccess('admin', 'teacher'), getStudentById);
 
-//PATCH  /api/students/:id/status
-router.patch('/:id/status', deactivateStudent);
+//PUT  /api/students/:id - Only admins can update student details.
+router.put('/:id', verifyToken, authorize('admin'), validateStudent, updateStudent);
+
+//PATCH  /api/students/:id/status - Only admins can deactivate students.
+router.patch('/:id/status', verifyToken, authorize('admin'), deactivateStudent);
 
 module.exports = router;

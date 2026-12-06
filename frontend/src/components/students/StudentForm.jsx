@@ -140,9 +140,10 @@ function StudentForm({ initialData, onSubmit, onCancel, isEdit = false }) {
         setSubmitting(true);
 
         try {
-            await onSubmit(formData);
+            const result = await onSubmit(formData);
 
-            showToast('success', isEdit ? 'Student updated successfully' : 'Students added successfully');
+            showToast('success', isEdit ? 'Student updated successfully'
+                : result?.enrollment_no ? `Student added. Enrollment No: ${result.enrollment_no}` : 'Student added successfully');
             if (!isEdit) setFormData(emptyForm);
             
         } catch (err) {
@@ -166,17 +167,17 @@ function StudentForm({ initialData, onSubmit, onCancel, isEdit = false }) {
                     />
                     
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-5">
-                        <Field label="Enrollment No." required>
+                        <Field label="Enrollment No.">
                             <input
                             type="text"
                             name="enrollment_no"
                             value={formData.enrollment_no}
                             onChange={handleChange}
-                            placeholder="Enter enrollment number"
-                            required
-                            disabled={isEdit}
+                            placeholder={isEdit ? 'Enrollment number' : 'Leave blank to auto-generate'}
+                            disabled={isEdit    }
                             className={inputClass}
                             />
+                            {!isEdit && <p className="text-xs text-slate-400 mt-1">Leave this blank to generate the enrollment number from the selected course.</p>}
                         </Field>
 
                         <Field label="First Name" required>
