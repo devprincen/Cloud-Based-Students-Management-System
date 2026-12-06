@@ -1,13 +1,21 @@
-// src/services/api.js
-// This is a shared axios instance — all services (studentService,
-// authService, attendanceService, etc.) will import and use it.
-// Benefit: the base URL is written in only one place, and later if the JWT token
 
 import axios from 'axios';
 
 const api = axios.create({
     baseURL: 'http://localhost:5000/api',
+});
 
-})
+api.interceptors.request.use(
+    (config) => {
+        const token = localStorage.getItem('token');
+
+        if (token) {
+            config.headers.Authorization = `Bearer ${token}`;
+        }
+
+        return config;
+    },
+    (error) => Promise.reject(error)
+);
 
 export default api;
