@@ -1,0 +1,65 @@
+/* src/styles/animations.css
+   NEW FILE: small, smooth animations used across the app (imported once by components/layout/Layout.jsx).
+   Everything is switched off automatically for people who turned on "reduce motion" in their system. */
+
+@keyframes fade-up {
+    from { opacity: 0; transform: translateY(16px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fade-in {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+}
+
+@keyframes pop-in {
+    from { opacity: 0; transform: scale(0.94) translateY(8px); }
+    to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@keyframes float-slow {
+    0%, 100% { transform: translateY(0) translateX(0); }
+    50%      { transform: translateY(-14px) translateX(6px); }
+}
+
+@keyframes shine {
+    from { transform: translateX(-120%) skewX(-20deg); }
+    to   { transform: translateX(260%) skewX(-20deg); }
+}
+
+/* Single element animations */
+.anim-fade-up { animation: fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.anim-fade-in { animation: fade-in 0.3s ease both; }
+.anim-pop     { animation: pop-in 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.anim-float   { animation: float-slow 8s ease-in-out infinite; }
+
+/* A grid with class "stagger": its children appear one after another */
+.stagger > * { animation: fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.stagger > *:nth-child(1) { animation-delay: 0.04s; }
+.stagger > *:nth-child(2) { animation-delay: 0.10s; }
+.stagger > *:nth-child(3) { animation-delay: 0.16s; }
+.stagger > *:nth-child(4) { animation-delay: 0.22s; }
+.stagger > *:nth-child(5) { animation-delay: 0.28s; }
+.stagger > *:nth-child(6) { animation-delay: 0.34s; }
+.stagger > *:nth-child(n+7) { animation-delay: 0.40s; }
+
+/* A light sweep across a button or banner on hover (add class "shine-hover" to a relative, overflow-hidden element) */
+.shine-hover { position: relative; overflow: hidden; }
+.shine-hover::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 40%;
+    left: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.35), transparent);
+    transform: translateX(-120%) skewX(-20deg);
+    pointer-events: none;
+}
+.shine-hover:hover::after { animation: shine 0.9s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+    .anim-fade-up, .anim-fade-in, .anim-pop, .anim-float, .stagger > *, .shine-hover:hover::after {
+        animation: none !important;
+    }
+}

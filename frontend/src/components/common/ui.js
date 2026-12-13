@@ -31,8 +31,9 @@ export const heroBtnGhost =
     'ring-1 ring-white/25 transition hover:bg-white/25';
 
 // Blue to violet gradient used by the hero banners (inline style so it always renders)
+// CHANGED: colours made brighter (was a darker #1d4ed8 start) so the banner feels fresh and on-brand blue
 export const heroStyle = {
-    background: 'linear-gradient(120deg, #1d4ed8 0%, #4f46e5 55%, #7c3aed 100%)',
+    background: 'linear-gradient(120deg, #2563eb 0%, #4f7cf7 45%, #7c6cf5 100%)',
 };
 
 // "Prince Nath" -> "PN"

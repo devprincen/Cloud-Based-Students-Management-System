@@ -1,5 +1,3 @@
-// context/AuthContext.jsx
-// Keeps the logged-in user in one place so any component can read it with the useAuth() hook.
 
 import { createContext, useCallback, useMemo, useState } from 'react';
 import authService from '../services/authService';
@@ -7,62 +5,124 @@ import { ROLE_LABELS } from '../utils/roles';
 
 export const AuthContext = createContext(null);
 
-export function AuthProvider({ children }) {
-    // Restore the session after a page refresh (token and user are kept in localStorage)
-    const [user, setUser] = useState(() =>
-        authService.isAuthenticated() ? authService.getCurrentUser() : null
-    );
+// Backend uses "teacher", while frontend may use "faculty".
+// Normalize both to one common role.
+const normalizeRole = (role) => {
+    const value = String(role || '').trim().toLowerCase();
 
-    // expectedRole = the tab chosen on the login page (admin / faculty / student)
+    if (value === 'faculty') {
+        return 'teacher';
+    }
+
+    return value;
+};
+
+export function AuthProvider({ children }) {
+    const [user, setUser] = useState(() => {
+        return authService.getCurrentUser();
+    });
+
+    // Login
     const login = useCallback(async (credentials, expectedRole) => {
         const data = await authService.login(credentials);
 
         let loggedInUser = data.user;
+
+        // If login response does not contain user details,
+        // fetch the logged-in user's profile.
         if (!loggedInUser) {
-            // Backend sent only a token, so fetch the profile to learn the user's role
             const profile = await authService.getProfile();
             loggedInUser = profile.user || profile;
             authService.setCurrentUser(loggedInUser);
         }
 
-        // Stop an account from entering through the wrong role tab
-        if (expectedRole && loggedInUser.role && loggedInUser.role !== expectedRole) {
+        // Compare normalized roles to avoid faculty/teacher mismatch.
+        if (
+            expectedRole &&
+            loggedInUser.role &&
+            normalizeRole(loggedInUser.role) !== normalizeRole(expectedRole)
+        ) {
             authService.logout();
-            throw new Error(`This account is not registered as ${ROLE_LABELS[expectedRole]}.`);
+            setUser(null);
+
+            const roleLabel =
+                ROLE_LABELS?.[expectedRole] || expectedRole;
+
+            throw new Error(
+                `This account is not registered as ${roleLabel}.`
+            );
         }
 
         setUser(loggedInUser);
+
         return loggedInUser;
     }, []);
 
-    const register = useCallback((userData) => authService.register(userData), []);
+    // Register
+    const register = useCallback(async (userData) => {
+        return await authService.register(userData);
+    }, []);
 
+    // Logout
     const logout = useCallback(() => {
         authService.logout();
         setUser(null);
     }, []);
 
-    // Call after the profile is edited so the sidebar/profile page show the new details
-    const updateUser = useCallback((newUser) => {
-        authService.setCurrentUser(newUser);
-        setUser(newUser);
+    // Update logged-in user
+    const updateUser = useCallback((updatedUser) => {
+        setUser((currentUser) => {
+            const newUser = {
+                ...currentUser,
+                ...updatedUser,
+            };
+
+            authService.setCurrentUser(newUser);
+
+            return newUser;
+        });
     }, []);
 
-    const hasRole = useCallback((...roles) => Boolean(user) && roles.includes(user.role), [user]);
+    // Check user role
+    const hasRole = useCallback((roles) => {
+        if (!user) {
+            return false;
+        }
 
-    const value = useMemo(
-        () => ({
-            user,
-            role: user?.role || null,
-            isAuthenticated: Boolean(user),
-            login,
-            register,
-            logout,
-            updateUser,
-            hasRole,
-        }),
-        [user, login, register, logout, updateUser, hasRole]
+        const allowedRoles = Array.isArray(roles)
+            ? roles
+            : [roles];
+
+        const currentRole = normalizeRole(user.role);
+
+        return allowedRoles.some(
+            (role) => normalizeRole(role) === currentRole
+        );
+    }, [user]);
+
+    const value = useMemo(() => ({
+        user,
+        role: user?.role || null,
+        isAuthenticated: Boolean(user),
+        login,
+        register,
+        logout,
+        updateUser,
+        hasRole,
+    }), [
+        user,
+        login,
+        register,
+        logout,
+        updateUser,
+        hasRole,
+    ]);
+
+    return (
+        <AuthContext.Provider value={value}>
+            {children}
+        </AuthContext.Provider>
     );
-
-    return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
+
+export default AuthProvider;

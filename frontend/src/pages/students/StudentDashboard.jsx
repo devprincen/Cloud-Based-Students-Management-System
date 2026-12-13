@@ -1,7 +1,11 @@
 // src/pages/students/StudentDashboard.jsx
-// REPLACES the earlier plain student dashboard. Shown only to people who log in with the Student role.
-// It loads the student's own record (by student_id) to show enrollment number, course and contact details.
+// Shown only to people who log in with the Student role.
+// It loads the student's own record to show enrollment number, course and contact details.
+// CHANGED: the record now comes from GET /api/auth/profile (which only ever returns the logged-in student's OWN row).
+//   Before it used GET /api/students/:id, which answered 401 for a student, so enrollment no. and phone showed "-".
 // If the record cannot be loaded, the page still works and shows the name and email from the login.
+// CHANGED: attendance, results and courses are now real links (before: "Coming soon" cards).
+//   Documents stays "Soon" because that module is not built yet.
 
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -9,6 +13,7 @@ import Layout from '../../components/layout/Layout';
 import HeroBanner from '../../components/common/HeroBanner';
 import {
     ArrowRightIcon,
+    BookIcon,
     CalendarIcon,
     ChartIcon,
     FolderIcon,
@@ -20,13 +25,7 @@ import {
 } from '../../components/common/Icons';
 import { cardClass, heroBtn, heroBtnGhost } from '../../components/common/ui';
 import useAuth from '../../hooks/useAuth';
-import { getStudentById } from '../../services/studentService';
-
-const SOON_TOOLS = [
-    { title: 'Attendance', text: 'Your attendance percentage and history.', icon: CalendarIcon, tone: 'bg-blue-50 text-blue-600' },
-    { title: 'Marks & Results', text: 'Subject-wise marks and semester results.', icon: ChartIcon, tone: 'bg-emerald-50 text-emerald-600' },
-    { title: 'Documents', text: 'Marksheets, certificates and fee receipts.', icon: FolderIcon, tone: 'bg-violet-50 text-violet-600' },
-];
+import api from '../../services/api'; // CHANGED: replaces the studentService import
 
 function InfoRow({ icon, label, value }) {
     const Icon = icon;
@@ -52,8 +51,8 @@ function StudentDashboard() {
         const load = async () => {
             if (!user?.student_id) return;
             try {
-                const data = await getStudentById(user.student_id);
-                if (alive) setStudent(data);
+                const res = await api.get('/auth/profile');
+                if (alive) setStudent(res.data?.profile || null);
             } catch {
                 // The page still works without the record, so no error screen here
             }
@@ -71,6 +70,14 @@ function StudentDashboard() {
         student?.division ? `Div ${student.division}` : null,
     ].filter(Boolean);
 
+    // CHANGED: real links. "soon: true" is only used for the Documents module.
+    const tools = [
+        { to: '/attendance/report', title: 'My Attendance', text: 'Your attendance percentage and history.', icon: CalendarIcon, tone: 'bg-blue-50 text-blue-600' },
+        { to: '/marks', title: 'My Results', text: 'Subject-wise marks and semester results.', icon: ChartIcon, tone: 'bg-emerald-50 text-emerald-600' },
+        { to: '/classes', title: 'Courses', text: 'See all your subjects and their details.', icon: BookIcon, tone: 'bg-amber-50 text-amber-600' },
+        { title: 'Documents', text: 'Marksheets, certificates and fee receipts.', icon: FolderIcon, tone: 'bg-violet-50 text-violet-600', soon: true },
+    ];
+
     return (
         <Layout>
             <HeroBanner
@@ -84,7 +91,7 @@ function StudentDashboard() {
                 chips={chips}
             >
                 {user?.student_id && (
-                    <Link to={`/students/${user.student_id}`} className={heroBtn}>
+                    <Link to={`/students/${user.student_id}`} className={`${heroBtn} shine-hover`}>
                         <UserIcon className="h-4 w-4" />
                         View My Profile
                     </Link>
@@ -95,7 +102,8 @@ function StudentDashboard() {
                 </Link>
             </HeroBanner>
 
-            <div className="mt-8 grid grid-cols-1 gap-5 lg:grid-cols-3">
+            {/* "stagger" makes the cards appear one after another */}
+            <div className="stagger mt-8 grid grid-cols-1 gap-5 lg:grid-cols-3">
                 {/* my details */}
                 <div className={`${cardClass} p-6`}>
                     <h3 className="font-bold text-slate-900">My details</h3>
@@ -106,25 +114,42 @@ function StudentDashboard() {
                     </div>
                 </div>
 
-                {/* coming soon tools */}
-                <div className="grid grid-cols-1 gap-5 sm:grid-cols-3 lg:col-span-2">
-                    {SOON_TOOLS.map((tool) => {
+                {/* tools */}
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:col-span-2">
+                    {tools.map((tool) => {
                         const Icon = tool.icon;
+
+                        if (tool.soon) {
+                            return (
+                                <div key={tool.title} className={`${cardClass} relative p-5 opacity-80`}>
+                                    <span className="absolute right-3 top-3 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                                        Soon
+                                    </span>
+                                    <div className={`flex h-11 w-11 items-center justify-center rounded-2xl ${tool.tone}`}>
+                                        <Icon className="h-5 w-5" />
+                                    </div>
+                                    <h4 className="mt-4 font-semibold text-slate-900">{tool.title}</h4>
+                                    <p className="mt-1 text-sm leading-relaxed text-slate-500">{tool.text}</p>
+                                </div>
+                            );
+                        }
+
                         return (
-                            <div key={tool.title} className={`${cardClass} relative p-5`}>
-                                <span className="absolute right-3 top-3 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                                    Soon
-                                </span>
+                            <Link
+                                key={tool.title}
+                                to={tool.to}
+                                className={`${cardClass} group p-5 transition duration-200 hover:-translate-y-1 hover:shadow-lg`}
+                            >
                                 <div className={`flex h-11 w-11 items-center justify-center rounded-2xl ${tool.tone}`}>
                                     <Icon className="h-5 w-5" />
                                 </div>
                                 <h4 className="mt-4 font-semibold text-slate-900">{tool.title}</h4>
                                 <p className="mt-1 text-sm leading-relaxed text-slate-500">{tool.text}</p>
-                                <span className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-slate-400">
-                                    Not available yet
-                                    <ArrowRightIcon className="h-4 w-4" />
+                                <span className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-blue-600">
+                                    Open
+                                    <ArrowRightIcon className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                                 </span>
-                            </div>
+                            </Link>
                         );
                     })}
                 </div>

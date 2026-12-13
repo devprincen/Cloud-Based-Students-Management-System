@@ -3,10 +3,11 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const userModel = require('../models/userModel');
+// CHANGED: faculty and admin models added (students are still found through userModel.findStudentByEmail)
 const facultyModel = require('../models/facultyModel');
 const adminModel = require('../models/adminModel');
-// CHANGED: removed the studentModel import because register no longer uses it
 const { logAudit } = require('../utils/audit');
+// CHANGED: normalizeRole is used by the login tab check below
 const { normalizeRole } = require('../validations/authValidation');
 
 const MAX_FAILED = Number(process.env.LOGIN_MAX_ATTEMPTS) || 5;
@@ -17,6 +18,7 @@ const generateToken = (user) =>
         expiresIn: process.env.JWT_EXPIRES_IN || '1d',
     });
 
+// CHANGED: faculty_id and admin_id are returned too
 const publicUser = (u) => ({
     id: u.id,
     name: u.name,
@@ -27,6 +29,9 @@ const publicUser = (u) => ({
     admin_id: u.admin_id,
 });
 
+// CHANGED (NEW): one entry per role. Register looks in the matching table only:
+//   student -> students table, teacher -> faculty table, admin -> admins table.
+// This is why a faculty or admin registering never touches (or errors on) the students table.
 const PROFILES = {
     student: {
         label: 'student',
@@ -40,7 +45,7 @@ const PROFILES = {
         findByEmail: (email) => facultyModel.findFacultyByEmail(email),
         findAccount: (id) => userModel.findFacultyAccount(id),
     },
-        admin: {
+    admin: {
         label: 'admin',
         idField: 'admin_id',
         findByEmail: (email) => adminModel.findAdminByEmail(email),
@@ -48,7 +53,8 @@ const PROFILES = {
     },
 };
 
-// 1. Student self-register - verified against the record in the students table
+// 1. One-time register for student / faculty / admin.
+// The person must ALREADY exist in their table (added by the admin) with the same email.
 const register = async (req, res) => {
     try {
         // CHANGED: role comes from the validation middleware ('student' | 'teacher' | 'admin')
@@ -114,7 +120,6 @@ const register = async (req, res) => {
     }
 };
 
-
 // 2. Login
 const login = async (req, res) => {
     try {
@@ -177,6 +182,28 @@ const getMe = async (req, res) => {
     res.status(200).json(req.user);
 };
 
+// 3b. CHANGED (NEW): profile data for the logged-in person.
+// Returns the login account (user) plus the matching row from admins / faculty / students (profile).
+// It always uses the id stored in the token's account, so a person can only ever read their OWN profile.
+const getProfile = async (req, res) => {
+    try {
+        const user = req.user;
+        let profile = null;
+        if (user.role === 'admin' && user.admin_id) {
+            profile = await adminModel.findAdminById(user.admin_id);
+        } else if (user.role === 'teacher' && user.faculty_id) {
+            profile = await facultyModel.findFacultyById(user.faculty_id);
+        } else if (user.role === 'student' && user.student_id) {
+            // CHANGED: a student gets their own student record here (enrollment no., phone, course ...)
+            profile = await userModel.findStudentById(user.student_id);
+        }
+        res.status(200).json({ user, profile });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: 'Server error' });
+    }
+};
+
 // 4. Change password (logged-in user)
 const changePassword = async (req, res) => {
     try {
@@ -204,4 +231,4 @@ const logout = async (req, res) => {
     res.status(200).json({ message: 'Logout ho gaya' });
 };
 
-module.exports = { register, login, getMe, changePassword, logout };
+module.exports = { register, login, getMe, getProfile, changePassword, logout }; // CHANGED: getProfile added

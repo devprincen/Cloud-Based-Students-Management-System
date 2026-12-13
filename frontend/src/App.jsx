@@ -23,6 +23,17 @@ import ProtectedRoute from "./components/auth/ProtectedRoute";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import FacultyList from "./pages/admin/FacultyList";
 import AddFaculty from "./pages/admin/AddFaculty";
+// CHANGED (NEW IMPORTS): edit faculty page and the profile page for admin / faculty
+import EditFaculty from "./pages/admin/EditFaculty";
+import Profile from "./pages/profile/Profile";
+// CHANGED (NEW IMPORTS): Youvan's attendance, marks and courses pages
+import Attendance from "./pages/attendance/Attendance";
+import AttendanceReport from "./pages/attendance/AttendanceReport";
+import ExamResults from "./pages/exams/ExamResults";
+import ResultEntry from "./pages/exams/ResultEntry";
+import Classes from "./pages/classes/Classes";
+import AddClass from "./pages/classes/AddClass";
+import ClassDetails from "./pages/classes/ClassDetails";
 import FacultyDashboard from "./pages/faculty/FacultyDashboard";
 
 // "/" sends a logged-in user to their own dashboard, everyone else to login
@@ -52,6 +63,9 @@ function App() {
                     {/* Any logged-in user */}
                     <Route path="/changePassword" element={guard(<ChangePassword />)} />
 
+                    {/* CHANGED (NEW): admin and faculty profile page (students use /students/:id) */}
+                    <Route path="/profile" element={guard(<Profile />, ["admin", "teacher"])} />
+
                     {/* ADMIN only */}
                     <Route path="/admin" element={guard(<AdminDashboard />, ["admin"])} />
                     <Route path="/students" element={guard(<Students />, ["admin"])} />
@@ -59,10 +73,27 @@ function App() {
                     <Route path="/students/:id/edit" element={guard(<EditStudent />, ["admin"])} />
                     <Route path="/admin/faculty" element={guard(<FacultyList />, ["admin"])} />
                     <Route path="/admin/faculty/add" element={guard(<AddFaculty />, ["admin"])} />
+                    {/* CHANGED (NEW): edit / update / delete one faculty member */}
+                    <Route path="/admin/faculty/:id/edit" element={guard(<EditFaculty />, ["admin"])} />
 
                     {/* Student profile: admin and faculty can open any, a student only their own
                         (StudentProfile itself sends a student away from other ids) */}
                     <Route path="/students/:id" element={guard(<StudentProfile />, ["admin", "teacher", "student"])} />
+
+                    {/* CHANGED: ACADEMICS (Youvan's modules) are handled by the FACULTY only. The admin does NOT manage them.
+                        Students can only view their own attendance, results and the courses. */}
+                    {/* Mark attendance: faculty only */}
+                    <Route path="/attendance" element={guard(<Attendance />, ["teacher"])} />
+                    {/* Attendance report: faculty pick any student, a student sees only their own */}
+                    <Route path="/attendance/report" element={guard(<AttendanceReport />, ["teacher", "student"])} />
+                    {/* Results: faculty pick any student, a student sees only their own */}
+                    <Route path="/marks" element={guard(<ExamResults />, ["teacher", "student"])} />
+                    {/* Enter marks: faculty only */}
+                    <Route path="/marks/add" element={guard(<ResultEntry />, ["teacher"])} />
+                    {/* Courses: faculty manage them (add, edit, delete), students can only view */}
+                    <Route path="/classes" element={guard(<Classes />, ["teacher", "student"])} />
+                    <Route path="/classes/add" element={guard(<AddClass />, ["teacher"])} />
+                    <Route path="/classes/:id" element={guard(<ClassDetails />, ["teacher", "student"])} />
 
                     {/* FACULTY only */}
                     <Route path="/faculty" element={guard(<FacultyDashboard />, ["teacher"])} />

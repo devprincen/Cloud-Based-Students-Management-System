@@ -9,6 +9,7 @@ import { useEffect, useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import Layout from '../../components/layout/Layout';
 import { getStudentById } from "../../services/studentService";
+import api from '../../services/api'; // CHANGED: new import, used when a student opens their own profile
 import Breadcrumb from "../../components/common/Breadcrumb";
 // CHANGED: new imports (role helpers, icons and design tokens)
 import useAuth from '../../hooks/useAuth';
@@ -61,7 +62,14 @@ function StudentProfile() {
     useEffect(() => {
         const load = async () => {
             try {
-                setStudent(await getStudentById(id));
+                if (role === 'student') {
+                    // CHANGED: a student reads their own record from /auth/profile (it never returns anybody else's)
+                    const res = await api.get('/auth/profile');
+                    if (!res.data?.profile) throw new Error('No student record'); // CHANGED: shows the error box instead of a blank crash
+                    setStudent(res.data.profile);
+                } else {
+                    setStudent(await getStudentById(id));
+                }
             } catch {
                 setError('Student details could not be loaded...');
             } finally {
@@ -69,7 +77,7 @@ function StudentProfile() {
             }
         };
         load();
-    }, [id]);
+    }, [id, role]); // CHANGED: role added
 
     // CHANGED: a student can only open their own profile. Any other id sends them to their dashboard.
     if (role === 'student' && String(id) !== String(user?.student_id)) {

@@ -3,7 +3,8 @@
 const express = require('express');
 const router = express.Router();
 
-const { register, login, getMe, changePassword, logout } = require('../controllers/authController');
+// CHANGED: getProfile added to the import
+const { register, login, getMe, getProfile, changePassword, logout } = require('../controllers/authController');
 const { verifyToken } = require('../middleware/authMiddleware');
 const { authLimiter } = require('../middleware/rateLimiter');
 const {
@@ -12,10 +13,11 @@ const {
     validateChangePassword,
 } = require('../validations/authValidation');
 
-router.post('/register', authLimiter, validateRegister, register); //CHANGED: limiter + validation add
-router.post('/login', authLimiter, validateLogin, login);          // CHANGED: limiter + validation add
+router.post('/register', authLimiter, validateRegister, register);
+router.post('/login', authLimiter, validateLogin, login);
 router.get('/me', verifyToken, getMe);
-router.post('/change-password', verifyToken, validateChangePassword, changePassword); // NEW
-router.post('/logout', verifyToken, logout);                                           // NEW
+router.get('/profile', verifyToken, getProfile); // CHANGED (NEW): data for the profile page
+router.post('/change-password', verifyToken, validateChangePassword, changePassword);
+router.post('/logout', verifyToken, logout);
 
 module.exports = router;

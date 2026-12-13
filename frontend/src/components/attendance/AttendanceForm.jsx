@@ -1,18 +1,18 @@
 // components/attendance/AttendanceForm.jsx
-// filter bar of the attendance page: choose a course and a date, then load the student list.
+// Filter bar of the attendance page: choose a course and a date, then load the student list.
+// CHANGED: only the look changed (shared card / input / button styles). The props and logic are the same.
+
+import FormField from '../common/FormField';
+import { CalendarIcon } from '../common/Icons';
+import { cardClass, inputClass, primaryBtn } from '../common/ui';
 
 function AttendanceForm({ courses, courseId, date, onCourseChange, onDateChange, onLoad, loading }) {
     return (
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+        <div className={`${cardClass} p-5`}>
+            <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-3">
                 {/* Course dropdown, filled from the courses API */}
-                <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Course / Subject</label>
-                    <select
-                        value={courseId}
-                        onChange={(e) => onCourseChange(e.target.value)}
-                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    >
+                <FormField label="Course / Subject">
+                    <select value={courseId} onChange={(e) => onCourseChange(e.target.value)} className={inputClass}>
                         <option value="">Select a course</option>
                         {courses.map((course) => (
                             <option key={course.id} value={course.id}>
@@ -20,24 +20,24 @@ function AttendanceForm({ courses, courseId, date, onCourseChange, onDateChange,
                             </option>
                         ))}
                     </select>
-                </div>
+                </FormField>
 
                 {/* Date picker */}
-                <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Date</label>
+                <FormField label="Date" icon={CalendarIcon}>
                     <input
                         type="date"
                         value={date}
                         onChange={(e) => onDateChange(e.target.value)}
-                        className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className={`${inputClass} pl-11`}
                     />
-                </div>
+                </FormField>
+
                 {/* Load button is disabled until both fields are filled */}
                 <button
                     type="button"
                     onClick={onLoad}
                     disabled={!courseId || !date || loading}
-                    className="bg-blue-500 hover:bg-blue-600 text-white font-medium py-2 px-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className={primaryBtn}
                 >
                     {loading ? 'Loading...' : 'Load Students'}
                 </button>
@@ -45,4 +45,5 @@ function AttendanceForm({ courses, courseId, date, onCourseChange, onDateChange,
         </div>
     );
 }
+
 export default AttendanceForm;

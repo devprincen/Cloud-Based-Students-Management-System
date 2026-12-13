@@ -17,14 +17,14 @@ const pool = require('../src/config/database');
 const ADMIN = {
     name: 'Prince',
     email: 'prince0@gmail.com',
-    password: 'prince12', // 8 characters, letters + numbers, so it also passes the password rule
+    password: 'prince12',
 };
 
 const run = async () => {
     // 1) admins table: add the admin profile, or re-activate it if it already exists
     await pool.query(
         `INSERT INTO admins (name, email, status) VALUES (?, ?, 'active')
-         ON DUPLICATE KEY UPDATE name = VALUES(name), status = 'active'`,
+        ON DUPLICATE KEY UPDATE name = VALUES(name), status = 'active'`,
         [ADMIN.name, ADMIN.email]
     );
     const [adminRows] = await pool.query('SELECT id FROM admins WHERE email = ?', [ADMIN.email]);

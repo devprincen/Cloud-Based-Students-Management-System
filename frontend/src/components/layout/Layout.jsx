@@ -1,13 +1,17 @@
 // src/components/layout/Layout.jsx
-// REPLACES your old Layout.jsx. Every page is still wrapped like before:  <Layout> ...page... </Layout>
-// but now ONE layout serves all three roles. The sidebar menu and the header change by role:
-//   admin   -> students + faculty management
-//   teacher -> faculty tools
-//   student -> student tools
-// Because every page wraps itself in <Layout>, the old "two sidebars" problem is gone.
+// ONE layout for all three roles (admin, faculty, student). Every page wraps itself like before:
+//   <Layout> ...page... </Layout>
+//
+// CHANGED in this version:
+//   1) The sidebar is no longer dark navy. It is a bright blue-to-indigo gradient (project colours).
+//   2) The sidebar can be collapsed to an icon-only bar and opened again (desktop button in the header and on the
+//      sidebar edge). The choice is remembered. On phones it is a slide-in drawer.
+//   3) Smooth animations: page fade-in, hover movement on menu items, floating circles in the sidebar.
+//   4) "My Profile" added to the admin and faculty menus.
 
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
+import '../../styles/animations.css';
 import useAuth from '../../hooks/useAuth';
 import { normalizeRoleName } from '../../utils/roleRoutes';
 import {
@@ -16,17 +20,22 @@ import {
     CapIcon,
     ChartIcon,
     ChevronDownIcon,
+    ChevronLeftIcon,
     DashboardIcon,
     FolderIcon,
     KeyIcon,
     LogoutIcon,
     MenuIcon,
     PlusIcon,
+    ShieldIcon,
+    SidebarIcon,
     UserIcon,
     UserPlusIcon,
     UsersIcon,
     XIcon,
 } from '../common/Icons';
+
+const COLLAPSE_KEY = 'sidebarCollapsed';
 
 const ROLE_META = {
     admin: { label: 'Administrator', panel: 'Admin Panel' },
@@ -35,6 +44,7 @@ const ROLE_META = {
 };
 
 // The sidebar menu for each role. Items with soon: true are shown greyed out until that page exists.
+// CHANGED: Attendance, Marks and Courses (Youvan's modules) are now real links instead of "Soon".
 const buildMenu = (role, user) => {
     if (role === 'admin') {
         return [
@@ -53,7 +63,15 @@ const buildMenu = (role, user) => {
                     { to: '/admin/faculty/add', label: 'Add Faculty', icon: PlusIcon },
                 ],
             },
-            { section: 'Account', items: [{ to: '/changePassword', label: 'Change Password', icon: KeyIcon }] },
+            // CHANGED: the Academics section (attendance, marks, courses) was removed from the admin menu.
+            // Those modules are handled by the faculty only.
+            {
+                section: 'Account',
+                items: [
+                    { to: '/profile', label: 'My Profile', icon: ShieldIcon },
+                    { to: '/changePassword', label: 'Change Password', icon: KeyIcon },
+                ],
+            },
         ];
     }
 
@@ -63,12 +81,22 @@ const buildMenu = (role, user) => {
             {
                 section: 'Academics',
                 items: [
-                    { label: 'Attendance', icon: CalendarIcon, soon: true },
-                    { label: 'Marks & Results', icon: ChartIcon, soon: true },
-                    { label: 'Subjects', icon: BookIcon, soon: true },
+                    { to: '/attendance', label: 'Attendance', icon: CalendarIcon, end: true },
+                    { to: '/attendance/report', label: 'Attendance Report', icon: ChartIcon },
+                    { to: '/marks', label: 'Results', icon: ChartIcon, end: true },
+                    { to: '/marks/add', label: 'Enter Marks', icon: PlusIcon },
+                    { to: '/classes', label: 'Courses', icon: BookIcon, end: true },
+                    // CHANGED: faculty manage the courses, so they also get Add Course
+                    { to: '/classes/add', label: 'Add Course', icon: PlusIcon },
                 ],
             },
-            { section: 'Account', items: [{ to: '/changePassword', label: 'Change Password', icon: KeyIcon }] },
+            {
+                section: 'Account',
+                items: [
+                    { to: '/profile', label: 'My Profile', icon: ShieldIcon },
+                    { to: '/changePassword', label: 'Change Password', icon: KeyIcon },
+                ],
+            },
         ];
     }
 
@@ -81,8 +109,9 @@ const buildMenu = (role, user) => {
                 user?.student_id
                     ? { to: `/students/${user.student_id}`, label: 'My Profile', icon: UserIcon }
                     : { label: 'My Profile', icon: UserIcon, soon: true },
-                { label: 'Attendance', icon: CalendarIcon, soon: true },
-                { label: 'Marks & Results', icon: ChartIcon, soon: true },
+                { to: '/attendance/report', label: 'My Attendance', icon: CalendarIcon },
+                { to: '/marks', label: 'My Results', icon: ChartIcon },
+                { to: '/classes', label: 'Courses', icon: BookIcon },
                 { label: 'Documents', icon: FolderIcon, soon: true },
             ],
         },
@@ -103,6 +132,15 @@ const greetingNow = () => {
     return 'Good evening';
 };
 
+// CHANGED: reads the saved sidebar choice (open or collapsed)
+const readCollapsed = () => {
+    try {
+        return localStorage.getItem(COLLAPSE_KEY) === '1';
+    } catch (err) {
+        return false;
+    }
+};
+
 function Layout({ children }) {
     const { user, logout } = useAuth();
     const navigate = useNavigate();
@@ -113,8 +151,20 @@ function Layout({ children }) {
     const firstName = String(user?.name || '').trim().split(/\s+/)[0] || 'there';
 
     const [drawerOpen, setDrawerOpen] = useState(false); // sidebar on phones
+    const [collapsed, setCollapsed] = useState(readCollapsed); // CHANGED: sidebar collapsed on desktop
     const [profileOpen, setProfileOpen] = useState(false); // little menu under the avatar
     const profileRef = useRef(null);
+
+    // CHANGED: collapse / open the sidebar and remember the choice
+    const toggleCollapsed = () => {
+        const next = !collapsed;
+        setCollapsed(next);
+        try {
+            localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0');
+        } catch (err) {
+            // storage not available, the choice just will not be remembered
+        }
+    };
 
     // Close the avatar menu when the user clicks anywhere else
     useEffect(() => {
@@ -144,37 +194,61 @@ function Layout({ children }) {
 
     const today = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 
+    // The "lg:" classes below apply only on desktop. On phones the drawer is always full width.
+    const hideWhenCollapsed = collapsed ? 'lg:hidden' : '';
+
     return (
-        <div className="min-h-screen" style={{ background: '#f4f6fb' }}>
+        <div
+            className="min-h-screen"
+            // CHANGED: a very light blue page background with a soft glow at the top
+            style={{
+                background:
+                    'radial-gradient(900px 380px at 85% -8%, #dbe7ff 0%, rgba(219,231,255,0) 70%), #f5f8ff',
+            }}
+        >
             {/* dark overlay behind the sidebar on phones */}
             {drawerOpen && (
-                <div className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm lg:hidden" onClick={() => setDrawerOpen(false)} />
+                <div className="anim-fade-in fixed inset-0 z-40 bg-slate-900/40 backdrop-blur-sm lg:hidden" onClick={() => setDrawerOpen(false)} />
             )}
 
             {/* ============ SIDEBAR ============ */}
             <aside
-                className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col text-white transition-transform duration-300 lg:translate-x-0 ${drawerOpen ? 'translate-x-0' : '-translate-x-full'
-                    }`}
-                style={{ background: 'linear-gradient(180deg, #0b1226 0%, #101a38 100%)' }}
+                className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col text-white shadow-2xl shadow-blue-900/20 transition-all duration-300 ease-out lg:translate-x-0 ${collapsed ? 'lg:w-20' : 'lg:w-72'
+                    } ${drawerOpen ? 'translate-x-0' : '-translate-x-full'}`}
+                // CHANGED: bright blue to indigo gradient instead of dark navy
+                style={{ background: 'linear-gradient(175deg, #2f6df6 0%, #3d5af1 50%, #5b4de8 100%)' }}
             >
+                {/* decorative floating circles (CHANGED: clipped inside the sidebar by this wrapper) */}
+                <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                    <div className="anim-float absolute -right-10 top-20 h-40 w-40 rounded-full bg-white/10" />
+                    <div className="anim-float absolute -left-12 bottom-32 h-36 w-36 rounded-full bg-white/10" style={{ animationDelay: '2s' }} />
+                </div>
+
+                {/* edge button: collapse / open (desktop only) */}
+                <button
+                    type="button"
+                    onClick={toggleCollapsed}
+                    title={collapsed ? 'Open sidebar' : 'Collapse sidebar'}
+                    className="absolute -right-3.5 top-9 z-10 hidden h-7 w-7 items-center justify-center rounded-full bg-white text-blue-600 shadow-lg ring-1 ring-blue-100 transition hover:scale-110 lg:flex"
+                >
+                    <ChevronLeftIcon className={`h-4 w-4 transition-transform duration-300 ${collapsed ? 'rotate-180' : ''}`} />
+                </button>
+
                 {/* brand */}
-                <div className="flex items-center justify-between px-6 py-6">
+                <div className={`relative flex items-center justify-between px-6 py-6 ${collapsed ? 'lg:justify-center lg:px-0' : ''}`}>
                     <div className="flex items-center gap-3">
-                        <div
-                            className="flex h-11 w-11 items-center justify-center rounded-2xl shadow-lg shadow-blue-500/30"
-                            style={{ background: 'linear-gradient(135deg, #3b82f6, #6366f1)' }}
-                        >
-                            <CapIcon className="h-6 w-6 text-white" />
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white shadow-lg shadow-blue-900/20">
+                            <CapIcon className="h-6 w-6 text-blue-600" />
                         </div>
-                        <div>
+                        <div className={hideWhenCollapsed}>
                             <p className="text-lg font-bold leading-tight tracking-tight">Campus SMS</p>
-                            <p className="text-xs text-slate-400">{meta.panel}</p>
+                            <p className="text-xs text-blue-100/80">{meta.panel}</p>
                         </div>
                     </div>
                     <button
                         type="button"
                         onClick={() => setDrawerOpen(false)}
-                        className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden"
+                        className="rounded-lg p-1.5 text-blue-100 hover:bg-white/15 lg:hidden"
                         aria-label="Close menu"
                     >
                         <XIcon className="h-5 w-5" />
@@ -182,12 +256,15 @@ function Layout({ children }) {
                 </div>
 
                 {/* menu */}
-                <nav className="flex-1 space-y-6 overflow-y-auto px-4 pb-4">
+                <nav className="relative flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-4 pb-4">
                     {menu.map((group) => (
                         <div key={group.section}>
-                            <p className="mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                            <p className={`mb-2 px-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-blue-100/70 ${hideWhenCollapsed}`}>
                                 {group.section}
                             </p>
+                            {/* a thin line replaces the section title when the sidebar is collapsed */}
+                            {collapsed && <div className="mx-3 mb-2 hidden h-px bg-white/25 lg:block" />}
+
                             <div className="space-y-1">
                                 {group.items.map((item) => {
                                     const Icon = item.icon;
@@ -197,11 +274,13 @@ function Layout({ children }) {
                                         return (
                                             <span
                                                 key={item.label}
-                                                className="flex cursor-not-allowed items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-500"
+                                                title={`${item.label} (coming soon)`}
+                                                className={`flex cursor-not-allowed items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-blue-100/55 ${collapsed ? 'lg:justify-center lg:px-0' : ''
+                                                    }`}
                                             >
-                                                <Icon className="h-5 w-5 text-slate-600" />
-                                                <span className="flex-1">{item.label}</span>
-                                                <span className="rounded-md bg-white/5 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                                                <Icon className="h-5 w-5 shrink-0" />
+                                                <span className={`flex-1 ${hideWhenCollapsed}`}>{item.label}</span>
+                                                <span className={`rounded-md bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-50 ${hideWhenCollapsed}`}>
                                                     Soon
                                                 </span>
                                             </span>
@@ -213,25 +292,23 @@ function Layout({ children }) {
                                             key={item.label}
                                             to={item.to}
                                             end={item.end}
+                                            title={item.label}
                                             onClick={() => setDrawerOpen(false)}
                                             className={({ isActive }) =>
-                                                `group relative flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200 ${isActive
-                                                    ? 'bg-white/10 text-white'
-                                                    : 'text-slate-400 hover:bg-white/5 hover:text-white'
+                                                `group relative flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200 ${collapsed ? 'lg:justify-center lg:px-0' : ''
+                                                } ${isActive
+                                                    ? 'bg-white text-blue-700 shadow-lg shadow-blue-900/20'
+                                                    : 'text-blue-50/90 hover:translate-x-1 hover:bg-white/15 hover:text-white'
                                                 }`
                                             }
                                         >
                                             {({ isActive }) => (
                                                 <>
-                                                    <span
-                                                        className={`absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-blue-400 transition-opacity ${isActive ? 'opacity-100' : 'opacity-0'
-                                                            }`}
-                                                    />
                                                     <Icon
-                                                        className={`h-5 w-5 transition-colors ${isActive ? 'text-blue-400' : 'text-slate-500 group-hover:text-slate-300'
+                                                        className={`h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110 ${isActive ? 'text-blue-600' : ''
                                                             }`}
                                                     />
-                                                    {item.label}
+                                                    <span className={hideWhenCollapsed}>{item.label}</span>
                                                 </>
                                             )}
                                         </NavLink>
@@ -243,23 +320,20 @@ function Layout({ children }) {
                 </nav>
 
                 {/* user card at the bottom */}
-                <div className="border-t border-white/10 p-4">
-                    <div className="flex items-center gap-3 rounded-2xl bg-white/5 p-3">
-                        <div
-                            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-sm font-bold"
-                            style={{ background: 'linear-gradient(135deg, #3b82f6, #8b5cf6)' }}
-                        >
+                <div className="relative border-t border-white/20 p-4">
+                    <div className={`flex items-center gap-3 rounded-2xl bg-white/15 p-3 backdrop-blur ${collapsed ? 'lg:justify-center lg:bg-transparent lg:p-0' : ''}`}>
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-sm font-bold text-blue-700">
                             {initialsFromName(user?.name)}
                         </div>
-                        <div className="min-w-0 flex-1">
+                        <div className={`min-w-0 flex-1 ${hideWhenCollapsed}`}>
                             <p className="truncate text-sm font-semibold">{user?.name || 'User'}</p>
-                            <p className="truncate text-xs text-slate-400">{user?.email}</p>
+                            <p className="truncate text-xs text-blue-100/80">{user?.email}</p>
                         </div>
                         <button
                             type="button"
                             onClick={handleLogout}
                             title="Logout"
-                            className="rounded-lg p-2 text-slate-400 transition hover:bg-white/10 hover:text-white"
+                            className={`rounded-lg p-2 text-blue-100 transition hover:bg-white/20 hover:text-white ${hideWhenCollapsed}`}
                         >
                             <LogoutIcon className="h-5 w-5" />
                         </button>
@@ -268,11 +342,13 @@ function Layout({ children }) {
             </aside>
 
             {/* ============ RIGHT SIDE ============ */}
-            <div className="lg:pl-72">
+            {/* CHANGED: the left space follows the sidebar width (72 when open, 20 when collapsed) */}
+            <div className={`transition-all duration-300 ease-out ${collapsed ? 'lg:pl-20' : 'lg:pl-72'}`}>
                 {/* header */}
-                <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/80 backdrop-blur-xl">
+                <header className="sticky top-0 z-30 border-b border-blue-100/60 bg-white/75 backdrop-blur-xl">
                     <div className="flex h-16 items-center justify-between px-4 sm:px-8">
                         <div className="flex items-center gap-3">
+                            {/* phones: open the drawer */}
                             <button
                                 type="button"
                                 onClick={() => setDrawerOpen(true)}
@@ -280,6 +356,16 @@ function Layout({ children }) {
                                 aria-label="Open menu"
                             >
                                 <MenuIcon className="h-5 w-5" />
+                            </button>
+                            {/* CHANGED: desktop: collapse / open the sidebar */}
+                            <button
+                                type="button"
+                                onClick={toggleCollapsed}
+                                title={collapsed ? 'Open sidebar' : 'Collapse sidebar'}
+                                className="hidden rounded-xl border border-slate-200 p-2 text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600 lg:inline-flex"
+                                aria-label="Toggle sidebar"
+                            >
+                                <SidebarIcon className="h-5 w-5" />
                             </button>
                             <div>
                                 <p className="text-sm font-semibold text-slate-900 sm:text-base">
@@ -299,7 +385,7 @@ function Layout({ children }) {
                                 <button
                                     type="button"
                                     onClick={() => setProfileOpen((open) => !open)}
-                                    className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 transition hover:bg-slate-100"
+                                    className="flex items-center gap-2 rounded-full py-1 pl-1 pr-2 transition hover:bg-blue-50"
                                 >
                                     <span
                                         className="flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold text-white"
@@ -313,11 +399,24 @@ function Layout({ children }) {
                                 </button>
 
                                 {profileOpen && (
-                                    <div className="absolute right-0 mt-2 w-64 overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-slate-200">
+                                    <div className="anim-pop absolute right-0 mt-2 w-64 overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-slate-200">
                                         <div className="border-b border-slate-100 px-4 py-3">
                                             <p className="truncate text-sm font-semibold text-slate-900">{user?.name}</p>
                                             <p className="truncate text-xs text-slate-500">{user?.email}</p>
                                         </div>
+                                        {role !== 'student' && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setProfileOpen(false);
+                                                    navigate('/profile');
+                                                }}
+                                                className="flex w-full items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
+                                            >
+                                                <ShieldIcon className="h-4 w-4 text-slate-400" />
+                                                My Profile
+                                            </button>
+                                        )}
                                         <button
                                             type="button"
                                             onClick={() => {
@@ -344,8 +443,8 @@ function Layout({ children }) {
                     </div>
                 </header>
 
-                {/* the page itself */}
-                <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-8">{children}</main>
+                {/* the page itself (CHANGED: fades in) */}
+                <main className="anim-fade-up mx-auto w-full max-w-7xl px-4 py-8 sm:px-8">{children}</main>
 
                 <footer className="px-8 pb-8 text-center text-xs text-slate-400">
                     Campus SMS &middot; Cloud-Based Student Management System

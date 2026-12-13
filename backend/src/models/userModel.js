@@ -2,11 +2,19 @@
 
 const pool = require('../config/database');
 
-// CHANGED (BUG 1): was named SAFE_COLUMN (missing the S) but every query below uses SAFE_COLUMNS.
-// That caused a ReferenceError, so findUserById (used by verifyToken) crashed on every protected route.
+// CHANGED: added faculty_id and admin_id so each login account can link to a faculty / admin profile
 const SAFE_COLUMNS = 'id, name, email, role, student_id, faculty_id, admin_id, is_active, last_login_at, created_at';
 
-const createUser = async ({ name, email, password, role = 'student', student_id = null, faculty_id = null, admin_id = null, }) => {
+// CHANGED: createUser now also saves faculty_id and admin_id (both default to null)
+const createUser = async ({
+    name,
+    email,
+    password,
+    role = 'student',
+    student_id = null,
+    faculty_id = null,
+    admin_id = null,
+}) => {
     const [result] = await pool.query(
         'INSERT INTO users (name, email, password, role, student_id, faculty_id, admin_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
         [name, email, password, role, student_id, faculty_id, admin_id]
@@ -16,12 +24,10 @@ const createUser = async ({ name, email, password, role = 'student', student_id 
 
 const findUserByEmail = async (email) => {
     const [rows] = await pool.query(
-        // CHANGED (BUG 2): "NOW ()" had a space before the bracket, now both are "NOW()"
-        // (a space after a function name can cause a SQL syntax error in MySQL)
         `SELECT *,
             (locked_until IS NOT NULL AND locked_until > NOW()) AS is_locked,
             CEIL(TIMESTAMPDIFF(SECOND, NOW(), locked_until) / 60) AS lock_minutes_left
-        FROM users WHERE email = ?`,
+         FROM users WHERE email = ?`,
         [email]
     );
     return rows[0] || null;
@@ -33,11 +39,11 @@ const findUserById = async (id) => {
 };
 
 const findUserWithPasswordById = async (id) => {
-    // CHANGED (BUG 3): was "SELECT FROM users" (the * was missing), so change password failed with a SQL error
     const [rows] = await pool.query('SELECT * FROM users WHERE id = ?', [id]);
     return rows[0] || null;
 };
 
+// Does this student already have a login account?
 const findStudentAccount = async (student_id) => {
     const [rows] = await pool.query(
         `SELECT ${SAFE_COLUMNS} FROM users WHERE student_id = ? AND role = 'student'`,
@@ -46,14 +52,16 @@ const findStudentAccount = async (student_id) => {
     return rows[0] || null;
 };
 
+// CHANGED (NEW): does this faculty member already have a login account?
 const findFacultyAccount = async (faculty_id) => {
     const [rows] = await pool.query(
         `SELECT ${SAFE_COLUMNS} FROM users WHERE faculty_id = ? AND role = 'teacher'`,
         [faculty_id]
     );
     return rows[0] || null;
-}
+};
 
+// CHANGED (NEW): does this admin already have a login account?
 const findAdminAccount = async (admin_id) => {
     const [rows] = await pool.query(
         `SELECT ${SAFE_COLUMNS} FROM users WHERE admin_id = ? AND role = 'admin'`,
@@ -62,11 +70,20 @@ const findAdminAccount = async (admin_id) => {
     return rows[0] || null;
 };
 
+// Used by register: finds the student record the admin added (matched by email)
 const findStudentByEmail = async (email) => {
     const [rows] = await pool.query('SELECT * FROM students WHERE email = ? LIMIT 1', [email]);
     return rows[0] || null;
 };
 
+// CHANGED (NEW): the student's own record (used by the profile endpoint, so a student can read ONLY their own row)
+const findStudentById = async (id) => {
+    const [rows] = await pool.query('SELECT * FROM students WHERE id = ? LIMIT 1', [id]);
+    return rows[0] || null;
+};
+
+// CHANGED (NEW): when a faculty/student is deactivated, their login account must stop working too.
+// profileColumn is checked against a fixed list so it can never be used for SQL injection.
 const setActiveByProfile = async (profileColumn, profileId, isActive) => {
     const allowedColumns = ['student_id', 'faculty_id', 'admin_id'];
     if (!allowedColumns.includes(profileColumn)) return 0;
@@ -74,6 +91,15 @@ const setActiveByProfile = async (profileColumn, profileId, isActive) => {
         isActive ? 1 : 0,
         profileId,
     ]);
+    return result.affectedRows;
+};
+
+// CHANGED (NEW): when the admin edits a faculty name, the login account name is updated too.
+// profileColumn is checked against a fixed list so it can never be used for SQL injection.
+const updateNameByProfile = async (profileColumn, profileId, name) => {
+    const allowedColumns = ['student_id', 'faculty_id', 'admin_id'];
+    if (!allowedColumns.includes(profileColumn)) return 0;
+    const [result] = await pool.query(`UPDATE users SET name = ? WHERE ${profileColumn} = ?`, [name, profileId]);
     return result.affectedRows;
 };
 
@@ -86,7 +112,6 @@ const getAllUsers = async ({ role, search } = {}) => {
     }
     if (search) {
         sql += ' AND (name LIKE ? OR email LIKE ?)';
-        // CHANGED (BUG 4): first value started with "&" instead of "%", so name search never matched
         params.push(`%${search}%`, `%${search}%`);
     }
     sql += ' ORDER BY id DESC';
@@ -144,10 +169,12 @@ module.exports = {
     findUserById,
     findUserWithPasswordById,
     findStudentAccount,
-    findFacultyAccount,
-    findAdminAccount,
+    findFacultyAccount, // CHANGED: new export
+    findAdminAccount, // CHANGED: new export
     findStudentByEmail,
-    setActiveByProfile,
+    findStudentById, // CHANGED: new export
+    setActiveByProfile, // CHANGED: new export
+    updateNameByProfile, // CHANGED: new export (used when the admin edits a faculty name)
     getAllUsers,
     updateUserById,
     updatePassword,

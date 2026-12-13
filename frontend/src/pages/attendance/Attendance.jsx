@@ -1,21 +1,41 @@
-// page/attendance/Attendance.jsx
-// Teacher screen: pick a course and a date, mark every student's status, then save.
+// pages/attendance/Attendance.jsx
+// Faculty screen: pick a course and a date, mark every student's status, then save.
+// CHANGED: this page is for the faculty only (the admin does not handle attendance), see the routes in App.jsx.
+//
+// CHANGED (bugs fixed):
+//   1) "Mark all present" called markAll(), which does not exist. It now calls handleSetAll().
+//   2) The search used s.name and s.enrollmentNumber (students do not have those fields), so typing in the search
+//      box crashed the page. It now searches first_name, last_name and enrollment_no.
+// CHANGED (look): the page is wrapped in the shared <Layout> and uses the shared Breadcrumb, PageHeader and StatCard.
 
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import api from '../../services/api';
 import { getAllClasses } from '../../services/classService';
 import { getDailyAttendance, markAttendance } from '../../services/attendanceService';
 import AttendanceForm from '../../components/attendance/AttendanceForm';
 import AttendanceTable from '../../components/attendance/AttendanceTable';
+import Layout from '../../components/layout/Layout';
+import Breadcrumb from '../../components/common/Breadcrumb';
+import PageHeader from '../../components/common/PageHeader';
+import StatCard from '../../components/common/StatCard';
+import { CalendarIcon, CheckIcon, ClockIcon, SearchIcon, XIcon } from '../../components/common/Icons';
+import { cardClass, ghostBtn, inputClass, primaryBtn } from '../../components/common/ui';
+import useAuth from '../../hooks/useAuth';
+import { homeForRole } from '../../utils/roleRoutes';
 
 // Today's date as YYYY-MM-DD in the local timezone (toISOString alone would use UTC)
 const today = () => {
     const d = new Date();
     d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
     return d.toISOString().slice(0, 10);
-}
+};
 
 function Attendance() {
+    const navigate = useNavigate();
+    const { user } = useAuth();
+    const home = homeForRole(user?.role) || '/';
+
     const [courses, setCourses] = useState([]);
     const [students, setStudents] = useState([]);
     const [courseId, setCourseId] = useState('');
@@ -45,11 +65,11 @@ function Attendance() {
     const handleCourseChange = (value) => {
         setCourseId(value);
         setLoaded(false);
-    }
+    };
     const handleDateChange = (value) => {
         setDate(value);
         setLoaded(false);
-    }
+    };
 
     // Everyone starts as "present"; already saved records for this day override that
     const handleLoad = async () => {
@@ -86,7 +106,7 @@ function Attendance() {
         setStatuses(map);
     };
 
-    // The backend saves one student per request, so end them all together
+    // The backend saves one student per request, so send them all together
     const handleSave = async () => {
         setSaving(true);
         setMessage(null);
@@ -109,31 +129,42 @@ function Attendance() {
         }
     };
 
-    // search by name or enrollment number
+    // CHANGED (BUG 2): search by name or enrollment number, using the real student field names
     const visibleStudents = useMemo(() => {
         const q = search.trim().toLowerCase();
         if (!q) return students;
-        return students.filter((s) => s.name.toLowerCase().includes(q) || s.enrollmentNumber.toLowerCase().includes(q));
+        return students.filter((s) => {
+            const fullName = `${s.first_name || ''} ${s.last_name || ''}`.toLowerCase();
+            return fullName.includes(q) || String(s.enrollment_no || '').toLowerCase().includes(q);
+        });
     }, [search, students]);
 
     const count = (status) => students.filter((s) => statuses[s.id] === status).length;
 
     return (
-        <div className="mx-auto max-w-6xl space-y-5 p-6">
-            {/* Breadcrumb and title */}
-            <div>
-                <p className="text-xs text-slate-500">
-                    Dashboard &gt; <span className="text-slate-800">Attendance</span>
-                </p>
-                <h1 className="mt-2 text-xl font-semibold text-slate-900">Attendance</h1>
-                <p className="text-sm text-slate-500">Mark daily attendance for a course.</p>
-            </div>
+        <Layout>
+            <Breadcrumb
+                trail={[{ label: 'Dashboard', onClick: () => navigate(home) }]}
+                current="Attendance"
+                onHome={() => navigate(home)}
+                action={
+                    <button type="button" onClick={() => navigate('/attendance/report')} className={ghostBtn}>
+                        View Reports
+                    </button>
+                }
+            />
+
+            <PageHeader
+                icon={<CalendarIcon className="h-8 w-8" />}
+                title="Attendance"
+                subtitle="Mark daily attendance for a course."
+            />
 
             {message && (
                 <div
-                    className={`rounded-lg border px-4 py-3 text-sm ${message.type === 'success'
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                            : 'border-red-200 bg-red-50 text-red-700'
+                    className={`mb-5 rounded-xl border px-4 py-3 text-sm ${message.type === 'success'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        : 'border-red-200 bg-red-50 text-red-700'
                         }`}
                 >
                     {message.text}
@@ -153,41 +184,32 @@ function Attendance() {
             {loaded && (
                 <>
                     {/* Summary boxes */}
-                    <div className="grid grid-cols-3 gap-4">
-                        {[
-                            { label: 'Present', value: count('present'), color: 'text-emerald-600' },
-                            { label: 'Absent', value: count('absent'), color: 'text-red-600' },
-                            { label: 'Late', value: count('late'), color: 'text-amber-600' },
-                        ].map((box) => (
-                            <div key={box.label} className="rounded-xl border border-slate-200 bg-white p-4">
-                                <p className={`text-2xl font-semibold ${box.color}`}>{box.value}</p>
-                                <p className="text-xs text-slate-500">{box.label}</p>
-                            </div>
-                        ))}
+                    <div className="stagger mt-6 grid grid-cols-1 gap-5 sm:grid-cols-3">
+                        <StatCard label="Present" value={count('present')} tone="emerald" icon={<CheckIcon className="h-6 w-6" />} />
+                        <StatCard label="Absent" value={count('absent')} tone="amber" icon={<XIcon className="h-6 w-6" />} />
+                        <StatCard label="Late" value={count('late')} tone="violet" icon={<ClockIcon className="h-6 w-6" />} />
                     </div>
 
-                    <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-                        <div className="flex flex-wrap items-center gap-3 p-4">
-                            <input
-                                type="text"
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Search by name or enrollment no."
-                                className="min-w-[220px] flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                            />
-                            <button
-                                type="button"
-                                onClick={() => markAll('present')}
-                                className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                            >
+                    <div className={`${cardClass} mt-6 overflow-hidden`}>
+                        <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-5">
+                            <div className="relative min-w-[220px] flex-1">
+                                <SearchIcon className="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                                <input
+                                    type="text"
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    placeholder="Search by name or enrollment no."
+                                    className={`${inputClass} pl-11`}
+                                />
+                            </div>
+                            {/* CHANGED (BUG 1): was markAll('present'), which does not exist */}
+                            <button type="button" onClick={() => handleSetAll('present')} className={ghostBtn}>
                                 Mark all present
                             </button>
-                            <button
-                                type="button"
-                                onClick={handleSave}
-                                disabled={saving}
-                                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-                            >
+                            <button type="button" onClick={() => handleSetAll('absent')} className={ghostBtn}>
+                                Mark all absent
+                            </button>
+                            <button type="button" onClick={handleSave} disabled={saving} className={primaryBtn}>
                                 {saving ? 'Saving...' : 'Save Attendance'}
                             </button>
                         </div>
@@ -199,7 +221,7 @@ function Attendance() {
                     </div>
                 </>
             )}
-        </div>
+        </Layout>
     );
 }
 

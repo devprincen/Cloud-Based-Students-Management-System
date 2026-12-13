@@ -25,6 +25,8 @@ import useAuth from '../../hooks/useAuth';
 import api from '../../services/api';
 import { getAllStudents } from '../../services/studentService';
 
+// CHANGED: only the student and faculty management actions are here. Attendance, marks and courses
+// belong to the faculty, so they were removed from the admin dashboard.
 const QUICK_ACTIONS = [
     { to: '/students', title: 'Manage Students', text: 'Search, edit or deactivate student records.', icon: UsersIcon, tone: 'bg-blue-50 text-blue-600' },
     { to: '/students/add', title: 'Add Student', text: 'Register a new student in the system.', icon: UserPlusIcon, tone: 'bg-emerald-50 text-emerald-600' },
@@ -73,7 +75,7 @@ function AdminDashboard() {
                 title={`Welcome back, ${firstName}`}
                 subtitle="Here is what is happening at your institute today. Add students and faculty, and keep every record in one place."
             >
-                <button type="button" onClick={() => navigate('/students/add')} className={heroBtn}>
+                <button type="button" onClick={() => navigate('/students/add')} className={`${heroBtn} shine-hover`}>
                     <UserPlusIcon className="h-4 w-4" />
                     Add Student
                 </button>
@@ -84,7 +86,8 @@ function AdminDashboard() {
             </HeroBanner>
 
             {/* numbers */}
-            <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            {/* CHANGED: "stagger" makes the cards appear one after another */}
+            <div className="stagger mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
                 <StatCard label="Active Students" value={students.length} tone="blue" loading={loading} hint="Currently enrolled"
                     icon={<UsersIcon className="h-6 w-6" />} />
                 <StatCard label="Courses" value={courseCount} tone="emerald" loading={loading} hint="Across all students"
@@ -97,7 +100,7 @@ function AdminDashboard() {
 
             {/* quick actions */}
             <h3 className="mb-4 mt-10 text-lg font-bold text-slate-900">Quick actions</h3>
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="stagger grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-4">
                 {QUICK_ACTIONS.map((action) => {
                     const Icon = action.icon;
                     return (
@@ -121,7 +124,7 @@ function AdminDashboard() {
             </div>
 
             {/* recent lists */}
-            <div className="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-5">
+            <div className="stagger mt-10 grid grid-cols-1 gap-5 lg:grid-cols-5">
                 <div className={`${cardClass} lg:col-span-3`}>
                     <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
                         <h3 className="font-bold text-slate-900">Recently added students</h3>

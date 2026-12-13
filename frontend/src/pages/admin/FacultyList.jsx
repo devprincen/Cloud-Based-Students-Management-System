@@ -1,6 +1,7 @@
 // src/pages/admin/FacultyList.jsx
-// REPLACES the earlier plain faculty list. Admin sees all faculty, searches, filters by status,
-// and activates / deactivates them. "Registered" shows who has already created a login.
+// Admin sees all faculty, searches, filters by status, edits, activates / deactivates and deletes them.
+// "Account" shows who has already created a login.
+// CHANGED: Employee ID column, Edit button, Delete button with a confirm popup, search by Employee ID.
 //
 // NOTE: this imports the axios instance from '../../services/api'.
 // If your axios file has a different name or folder, change that one import line.
@@ -11,6 +12,7 @@ import Layout from '../../components/layout/Layout';
 import Breadcrumb from '../../components/common/Breadcrumb';
 import PageHeader from '../../components/common/PageHeader';
 import StatCard from '../../components/common/StatCard';
+import ConfirmModal from '../../components/common/ConfirmModal';
 import { CapIcon, CheckIcon, ClockIcon, PlusIcon, SearchIcon, UsersIcon } from '../../components/common/Icons';
 import { avatarTone, cardClass, errorText, initialsOf, inputClass, primaryBtn } from '../../components/common/ui';
 import { useToast } from '../../context/ToastContext';
@@ -31,6 +33,10 @@ function FacultyList() {
     const [status, setStatus] = useState('');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+
+    // CHANGED: the person the admin is about to delete (null = popup closed)
+    const [toDelete, setToDelete] = useState(null);
+    const [deleting, setDeleting] = useState(false);
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -55,14 +61,29 @@ function FacultyList() {
 
     const toggleStatus = async (person) => {
         const next = person.status === 'active' ? 'inactive' : 'active';
-        if (next === 'inactive' && !window.confirm(`Deactivate ${person.name}? They will not be able to log in.`)) return;
-
         try {
             await api.put(`/faculty/${person.id}`, { status: next });
             showToast('success', `${person.name} is now ${next}`);
             load();
         } catch (err) {
             showToast('error', errorText(err));
+        }
+    };
+
+    // CHANGED (NEW): delete after the admin confirms in the popup
+    const confirmDelete = async () => {
+        if (!toDelete) return;
+        setDeleting(true);
+        try {
+            await api.delete(`/faculty/${toDelete.id}`);
+            showToast('success', `${toDelete.name} was deleted`);
+            setToDelete(null);
+            load();
+        } catch (err) {
+            showToast('error', errorText(err));
+            setToDelete(null);
+        } finally {
+            setDeleting(false);
         }
     };
 
@@ -76,7 +97,7 @@ function FacultyList() {
                 current="Faculty"
                 onHome={() => navigate('/admin')}
                 action={
-                    <button type="button" onClick={() => navigate('/admin/faculty/add')} className={primaryBtn}>
+                    <button type="button" onClick={() => navigate('/admin/faculty/add')} className={`${primaryBtn} shine-hover`}>
                         <PlusIcon className="h-4 w-4" />
                         Add Faculty
                     </button>
@@ -89,7 +110,7 @@ function FacultyList() {
                 subtitle="Add teachers, see who has registered and manage their access."
             />
 
-            <div className="mb-6 grid grid-cols-1 gap-5 sm:grid-cols-3">
+            <div className="stagger mb-6 grid grid-cols-1 gap-5 sm:grid-cols-3">
                 <StatCard label="Total Faculty" value={faculty.length} tone="violet" loading={loading}
                     icon={<UsersIcon className="h-6 w-6" />} />
                 <StatCard label="Registered" value={registered} tone="emerald" loading={loading} hint="Already created a login"
@@ -107,7 +128,7 @@ function FacultyList() {
                             type="text"
                             value={search}
                             onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Search by name, email or department"
+                            placeholder="Search by name, email, department or employee ID"
                             className={`${inputClass} pl-11`}
                         />
                     </div>
@@ -148,17 +169,18 @@ function FacultyList() {
                             <thead>
                                 <tr className="bg-slate-50/80 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
                                     <th className="px-6 py-3.5">Faculty</th>
+                                    <th className="px-6 py-3.5">Employee ID</th>
                                     <th className="px-6 py-3.5">Department</th>
                                     <th className="px-6 py-3.5">Account</th>
                                     <th className="px-6 py-3.5">Status</th>
-                                    <th className="px-6 py-3.5 text-right">Action</th>
+                                    <th className="px-6 py-3.5 text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
                                 {faculty.map((person) => {
                                     const [first, ...rest] = String(person.name).split(' ');
                                     return (
-                                        <tr key={person.id} className="transition hover:bg-slate-50/70">
+                                        <tr key={person.id} className="transition hover:bg-blue-50/40">
                                             <td className="px-6 py-4">
                                                 <div className="flex items-center gap-3">
                                                     <div className={`flex h-10 w-10 items-center justify-center rounded-full text-xs font-bold ${avatarTone(person.id)}`}>
@@ -169,6 +191,11 @@ function FacultyList() {
                                                         <p className="text-xs text-slate-400">{person.email}</p>
                                                     </div>
                                                 </div>
+                                            </td>
+                                            <td className="px-6 py-4">
+                                                <span className="rounded-lg bg-blue-50 px-2.5 py-1 font-mono text-xs font-medium text-blue-700">
+                                                    {person.employee_id || '-'}
+                                                </span>
                                             </td>
                                             <td className="px-6 py-4">
                                                 <p className="text-slate-700">{person.department || '-'}</p>
@@ -195,17 +222,30 @@ function FacultyList() {
                                                     {person.status}
                                                 </span>
                                             </td>
-                                            <td className="px-6 py-4 text-right">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => toggleStatus(person)}
-                                                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${person.status === 'active'
-                                                        ? 'text-red-600 hover:bg-red-50'
-                                                        : 'text-emerald-600 hover:bg-emerald-50'
-                                                        }`}
-                                                >
-                                                    {person.status === 'active' ? 'Deactivate' : 'Activate'}
-                                                </button>
+                                            <td className="px-6 py-4">
+                                                <div className="flex items-center justify-end gap-1">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => navigate(`/admin/faculty/${person.id}/edit`)}
+                                                        className="rounded-lg px-3 py-1.5 text-xs font-semibold text-blue-600 transition hover:bg-blue-50"
+                                                    >
+                                                        Edit
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => toggleStatus(person)}
+                                                        className="rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100"
+                                                    >
+                                                        {person.status === 'active' ? 'Deactivate' : 'Activate'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setToDelete(person)}
+                                                        className="rounded-lg px-3 py-1.5 text-xs font-semibold text-red-600 transition hover:bg-red-50"
+                                                    >
+                                                        Delete
+                                                    </button>
+                                                </div>
                                             </td>
                                         </tr>
                                     );
@@ -221,6 +261,21 @@ function FacultyList() {
                     </div>
                 )}
             </div>
+
+            {/* CHANGED (NEW): delete confirmation popup */}
+            <ConfirmModal
+                open={Boolean(toDelete)}
+                title="Delete this faculty member?"
+                message={
+                    toDelete
+                        ? `${toDelete.name} (${toDelete.employee_id || toDelete.email}) and their login account will be removed permanently. This cannot be undone.`
+                        : ''
+                }
+                confirmLabel="Yes, delete"
+                loading={deleting}
+                onConfirm={confirmDelete}
+                onCancel={() => setToDelete(null)}
+            />
         </Layout>
     );
 }

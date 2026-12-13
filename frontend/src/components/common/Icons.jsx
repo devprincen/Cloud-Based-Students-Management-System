@@ -221,3 +221,37 @@ export const IdCardIcon = (p) => (
         <path d="M6 16c.5-1.5 1.7-2 3-2s2.5.5 3 2M14 10h4M14 14h3" />
     </Svg>
 );
+
+// CHANGED (NEW ICONS): used by the collapsible sidebar, delete buttons and the profile page
+export const SidebarIcon = (p) => (
+    <Svg {...p}>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <path d="M9 4v16" />
+    </Svg>
+);
+
+export const ChevronLeftIcon = (p) => (
+    <Svg {...p}>
+        <path d="M15 5l-7 7 7 7" />
+    </Svg>
+);
+
+export const TrashIcon = (p) => (
+    <Svg {...p}>
+        <path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6M10 11v6M14 11v6" />
+    </Svg>
+);
+
+export const ShieldIcon = (p) => (
+    <Svg {...p}>
+        <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z" />
+        <path d="M9 12l2 2 4-4" />
+    </Svg>
+);
+
+export const AlertIcon = (p) => (
+    <Svg {...p}>
+        <path d="M12 3l10 18H2L12 3z" />
+        <path d="M12 10v4M12 17.5v.01" />
+    </Svg>
+);
