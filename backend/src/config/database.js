@@ -6,9 +6,9 @@ const mysql = require('mysql2/promise'); //promise version is use for easily use
 
 const pool = mysql.createPool({
     host: process.env.DB_HOST || 'localhost',
-    user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASSWORD || 'Prince@123',
-    database:  process.env.DB_NAME || 'student_management',
+    user: process.env.DB_USER || '',
+    password: process.env.DB_PASSWORD || '',
+    database:  process.env.DB_NAME || '',
     waitForConnections: true,
     connectionLimit: 10,
 
